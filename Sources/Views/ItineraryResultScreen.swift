@@ -4,7 +4,8 @@ import MapKit
 struct ItineraryResultScreen: View {
     @EnvironmentObject var itineraryStore: ItineraryStore
     @Environment(\.dismiss) var dismiss
-    let timeline = MockData.timeline
+    var timeline: [TimelineBlock] = MockData.timeline
+    @Binding var path: NavigationPath
     @State private var isFinalized = false
     
     var body: some View {
@@ -68,15 +69,24 @@ struct ItineraryResultScreen: View {
                             .font(.system(size: 14, weight: .bold))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(Color.white.opacity(0.2))
-                            .foregroundColor(.white)
+                            .background(Theme.primary.opacity(0.12))
+                            .foregroundColor(Theme.primary)
                             .cornerRadius(12)
                         }
                     }
                     .padding()
-                    .background(Theme.primaryGradient)
-                    .foregroundColor(.white)
+                    .background(
+                        LinearGradient(colors: [
+                            Color(red: 30/255, green: 20/255, blue: 60/255),
+                            Theme.cardBackground
+                        ], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    )
                     .cornerRadius(20)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20)
+                            .stroke(Theme.primary.opacity(0.3), lineWidth: 1)
+                    )
+                    .foregroundColor(.white)
                     .padding(.horizontal)
                     .padding(.vertical, 8)
                     
@@ -144,8 +154,22 @@ struct ItineraryResultScreen: View {
         }
         .navigationTitle("Your Itinerary")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button(action: {
+                    if !path.isEmpty {
+                        path = NavigationPath()
+                    } else {
+                        dismiss()
+                    }
+                }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(Theme.primary)
+                }
+            }
             ToolbarItem(placement: .navigationBarTrailing) {
                 HStack(spacing: 16) {
                     Image(systemName: "square.and.arrow.up").foregroundColor(Theme.primary)
@@ -163,9 +187,18 @@ struct ItineraryResultScreen: View {
                 isFinalized = true
                 itineraryStore.finalize(timeline: timeline, title: "Today's Plan")
             }
-            // Navigate back after short delay
+            // Pop to root and show history
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                dismiss()
+                if !path.isEmpty {
+                    path = NavigationPath()
+                } else {
+                    dismiss()
+                }
+                
+                // Show history sheet
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    itineraryStore.showHistory = true
+                }
             }
         }) {
             HStack(spacing: 10) {
@@ -177,7 +210,7 @@ struct ItineraryResultScreen: View {
             .foregroundColor(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
-            .background(Theme.primaryGradient)
+            .background(Theme.primary)
             .cornerRadius(Theme.cornerM)
             .shadow(color: Theme.primary.opacity(0.4), radius: 12, y: 5)
         }
@@ -193,6 +226,36 @@ struct ItineraryResultScreen: View {
     }
 }
 
+// MARK: - Navigation Helper
+struct NavigationUtil {
+    static func popToRootView() {
+        let keyWindow = UIApplication.shared.connectedScenes
+            .filter({ $0.activationState == .foregroundActive })
+            .compactMap({ $0 as? UIWindowScene })
+            .first?.windows
+            .filter({ $0.isKeyWindow }).first
+        
+        let rootViewController = keyWindow?.rootViewController
+        if let navigationController = findNavigationController(viewController: rootViewController) {
+            navigationController.popToRootViewController(animated: true)
+        }
+    }
+    
+    static func findNavigationController(viewController: UIViewController?) -> UINavigationController? {
+        guard let viewController = viewController else { return nil }
+        
+        if let navigationController = viewController as? UINavigationController {
+            return navigationController
+        }
+        
+        for childViewController in viewController.children {
+            return findNavigationController(viewController: childViewController)
+        }
+        
+        return nil
+    }
+}
+
 struct VenueCard: View {
     let item: Activity
     
@@ -200,14 +263,22 @@ struct VenueCard: View {
         VStack(alignment: .leading, spacing: 0) {
             // Image area
             ZStack(alignment: .topTrailing) {
-                Rectangle()
-                    .fill(Theme.elevatedSurface)
-                    .frame(height: 140)
-                    .overlay(
-                        Image(systemName: "photo")
-                            .font(.system(size: 40))
-                            .foregroundColor(Theme.textMuted.opacity(0.3))
-                    )
+                if !item.image.isEmpty {
+                    Image(item.image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(height: 140)
+                        .clipped()
+                } else {
+                    Rectangle()
+                        .fill(Theme.elevatedSurface)
+                        .frame(height: 140)
+                        .overlay(
+                            Image(systemName: "photo")
+                                .font(.system(size: 40))
+                                .foregroundColor(Theme.textMuted.opacity(0.3))
+                        )
+                }
                 
                 Circle()
                     .fill(Theme.cardBackground.opacity(0.9))
@@ -263,8 +334,8 @@ struct VenueCard: View {
                         .font(.system(size: 15, weight: .bold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(Theme.primary)
-                        .foregroundColor(.white)
+                        .background(Theme.primary.opacity(0.12))
+                        .foregroundColor(Theme.primary)
                         .cornerRadius(12)
                 }
                 .padding(.top, 8)

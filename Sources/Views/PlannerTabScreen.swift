@@ -3,10 +3,12 @@ import MapKit
 
 struct PlannerTabScreen: View {
     @EnvironmentObject var itineraryStore: ItineraryStore
-    @State private var showHistory = false
+    @State private var navigationPath = NavigationPath()
+    @State private var selectedImage: UIImage? = nil
+    @State private var showImagePicker = false
     
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigationPath) {
             ZStack {
                 Theme.background.ignoresSafeArea()
                 
@@ -16,7 +18,7 @@ struct PlannerTabScreen: View {
                     plannerHomeView
                 }
             }
-            .navigationTitle(itineraryStore.hasActiveItinerary ? "Live Itinerary" : "Plan Your Day")
+            .navigationTitle(itineraryStore.hasActiveItinerary ? "Itinerary" : "Plan Your Day")
             .navigationBarTitleDisplayMode(.large)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
@@ -32,7 +34,7 @@ struct PlannerTabScreen: View {
                             }
                         }
                         
-                        Button(action: { showHistory = true }) {
+                        Button(action: { itineraryStore.showHistory = true }) {
                             Image(systemName: "clock.arrow.circlepath")
                                 .font(.system(size: 18))
                                 .foregroundColor(Theme.primary)
@@ -40,9 +42,21 @@ struct PlannerTabScreen: View {
                     }
                 }
             }
-            .sheet(isPresented: $showHistory) {
+            .sheet(isPresented: $itineraryStore.showHistory) {
                 ItineraryHistoryScreen()
                     .environmentObject(itineraryStore)
+            }
+            .sheet(isPresented: $showImagePicker, onDismiss: {
+                if selectedImage != nil {
+                    navigationPath.append("UploadFlow")
+                }
+            }) {
+                ImagePicker(image: $selectedImage)
+            }
+            .navigationDestination(for: String.self) { value in
+                if value == "UploadFlow" {
+                    UploadFlowScreen(uploadedImage: selectedImage, path: $navigationPath)
+                }
             }
         }
     }
@@ -53,47 +67,24 @@ struct PlannerTabScreen: View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: Theme.paddingL) {
                 // Hero illustration area
-                VStack(spacing: 16) {
-                    ZStack {
-                        Circle()
-                            .fill(Theme.primary.opacity(0.08))
-                            .frame(width: 140, height: 140)
-                        
-                        Circle()
-                            .fill(Theme.primary.opacity(0.12))
-                            .frame(width: 100, height: 100)
-                        
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 44))
-                            .foregroundStyle(Theme.primaryGradient)
-                    }
-                    .padding(.top, 20)
-                    
-                    Text("Let AI craft your\nperfect day")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundColor(Theme.textPrimary)
-                        .multilineTextAlignment(.center)
-                    
-                    Text("Choose how you'd like to get started")
-                        .font(.system(size: 15))
-                        .foregroundColor(Theme.textSecondary)
-                }
-                .padding(.bottom, 8)
+                
                 
                 // Option 1: I Have an Idea
-                NavigationLink(destination: UploadFlowScreen()) {
+                Button(action: {
+                    showImagePicker = true
+                }) {
                     optionCard(
                         icon: "lightbulb.fill",
-                        iconColor: Color.orange,
+                        iconColor: Theme.primary,
                         title: "I Have an Idea",
                         description: "Already have a plan? Upload an image, PDF, or paste text and let AI organize it into a perfect itinerary.",
                         actionText: "Upload or Paste",
                         actionIcon: "arrow.up.doc.fill",
                         gradient: [
-                            Color(red: 60/255, green: 40/255, blue: 20/255),
+                            Color(red: 30/255, green: 20/255, blue: 60/255),
                             Theme.cardBackground
                         ],
-                        borderColor: Color.orange.opacity(0.3)
+                        borderColor: Theme.primary.opacity(0.3)
                     )
                 }
                 .buttonStyle(PlainButtonStyle())
@@ -141,7 +132,7 @@ struct PlannerTabScreen: View {
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundColor(Theme.textPrimary)
                             Spacer()
-                            Button(action: { showHistory = true }) {
+                            Button(action: { itineraryStore.showHistory = true }) {
                                 Text("See All")
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundColor(Theme.primary)
@@ -228,36 +219,43 @@ struct PlannerTabScreen: View {
     // MARK: - Recent Plan Row
     
     private func recentPlanRow(_ itinerary: Itinerary) -> some View {
-        HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Theme.primary.opacity(0.1))
-                    .frame(width: 44, height: 44)
-                
-                Image(systemName: "map.fill")
-                    .font(.system(size: 18))
-                    .foregroundColor(Theme.primary)
+        Button(action: {
+            withAnimation {
+                itineraryStore.activeItinerary = itinerary
             }
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(itinerary.title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Theme.textPrimary)
+        }) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Theme.primary.opacity(0.1))
+                        .frame(width: 44, height: 44)
+                    
+                    Image(systemName: "map.fill")
+                        .font(.system(size: 18))
+                        .foregroundColor(Theme.primary)
+                }
                 
-                Text("\(itinerary.stopCount) stops • \(itinerary.date.formatted(.dateTime.month().day()))")
-                    .font(.system(size: 13))
-                    .foregroundColor(Theme.textSecondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(itinerary.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Theme.textPrimary)
+                    
+                    Text("\(itinerary.stopCount) stops • \(itinerary.date.formatted(.dateTime.month().day()))")
+                        .font(.system(size: 13))
+                        .foregroundColor(Theme.textSecondary)
+                }
+                
+                Spacer()
+                
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12))
+                    .foregroundColor(Theme.textMuted)
             }
-            
-            Spacer()
-            
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12))
-                .foregroundColor(Theme.textMuted)
+            .padding(14)
+            .background(Theme.cardBackground)
+            .cornerRadius(Theme.cornerM)
         }
-        .padding(14)
-        .background(Theme.cardBackground)
-        .cornerRadius(Theme.cornerS)
+        .buttonStyle(PlainButtonStyle())
     }
     
     // MARK: - Active Itinerary View (Map + Live Timeline)
@@ -288,7 +286,7 @@ struct PlannerTabScreen: View {
                     // Section title
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Live Itinerary")
+                            Text("Itinerary")
                                 .font(.system(size: 20, weight: .bold))
                                 .foregroundColor(Theme.textPrimary)
                             Text("Your day, step by step")

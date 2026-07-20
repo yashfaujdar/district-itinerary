@@ -4,6 +4,7 @@ class ItineraryStore: ObservableObject {
     @Published var activeItinerary: Itinerary? = nil
     @Published var history: [Itinerary] = MockData.sampleHistory
     @Published var currentStopIndex: Int = 0
+    @Published var showHistory: Bool = false
     
     var hasActiveItinerary: Bool {
         activeItinerary != nil
